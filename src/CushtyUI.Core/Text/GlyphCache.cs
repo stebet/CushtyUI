@@ -205,7 +205,13 @@ internal sealed class GlyphCache(IGlyphRasterizer rasterizer, int initialSize = 
     /// <summary>Horizontal subpixel positions per physical pixel.</summary>
     public const int SubpixelBins = 4;
 
-    private readonly record struct Key(int Font, uint Glyph, int SizeQ, int Bin);
+    private readonly record struct Key(int Font, uint Glyph, int SizeQ, int Bin)
+    {
+        // Keep adjacent glyphs and their four subpixel positions in consecutive buckets. The two primes
+        // spread different faces and sizes over the table, with room for a font's 16-bit glyph indices.
+        public override int GetHashCode() =>
+            unchecked((((Font * 397) + SizeQ) * 65537 + (int)Glyph) * SubpixelBins + Bin);
+    }
 
     private readonly IGlyphRasterizer _rasterizer = rasterizer;
     private readonly Dictionary<Key, GlyphEntry> _entries = new(1024);
@@ -489,11 +495,15 @@ internal sealed class GlyphCache(IGlyphRasterizer rasterizer, int initialSize = 
     public GlyphEntry Get(FontId font, uint glyph, float pixelSize, int bin)
     {
         var key = new Key(font.Value, glyph, (int)MathF.Round(pixelSize * 64), bin);
-        if (_entries.TryGetValue(key, out GlyphEntry entry))
-        {
-            return entry;
-        }
+        return _entries.TryGetValue(key, out GlyphEntry entry) ? entry : Rasterize(key);
+    }
 
+    private GlyphEntry Rasterize(Key key)
+    {
+        var font = new FontId(key.Font);
+        uint glyph = key.Glyph;
+        int bin = key.Bin;
+        GlyphEntry entry;
         if (!_rasterizer.TryRasterize(font, glyph, key.SizeQ / 64f, bin / (float)SubpixelBins, out GlyphImage image)
             || image.Width == 0
             || image.Height == 0)

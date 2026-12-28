@@ -695,6 +695,24 @@ public class TextTreeTests
     }
 
     [Test]
+    public async Task GlyphLookupsKeepFaceSizeAndSubpixelPositionDistinct()
+    {
+        var raster = new FakeRasterizer();
+        var cache = new GlyphCache(raster);
+        GlyphEntry first = cache.Get(FontId.Regular, 'a', 20, 0);
+        cache.Get(FontId.Regular, 'a', 20, 1);
+        cache.Get(FontId.Regular, 'b', 20, 0);
+        cache.Get(FontId.Bold, 'a', 20, 0);
+        cache.Get(FontId.Regular, 'a', 20 + 1f / 64, 0);
+        // Same hash as the bold key, different face and size.
+        GlyphEntry larger = cache.Get(FontId.Regular, 'a', 20 + 397f / 64, 0);
+        await Assert.That(larger.Height).IsGreaterThan(first.Height);
+        await Assert.That(cache.Get(FontId.Regular, 'a', 20 + 1f / 256, 0)).IsEqualTo(first);
+        await Assert.That(cache.GlyphCount).IsEqualTo(6);
+        await Assert.That(raster.Calls).IsEqualTo(6);
+    }
+
+    [Test]
     public async Task AGlyphLargerThanTheAtlasIsDrawnFromASmallerRasterWithoutClearing()
     {
         var rasterizer = new FakeRasterizer();
