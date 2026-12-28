@@ -11,6 +11,33 @@ namespace CushtyUI.Tests;
 public class ImageCacheTests
 {
     [Test]
+    public async Task ALargeImageGrowsTheAtlasOnceAndLeavesEarlierRowsInPlace()
+    {
+        var page = new ImageCache(64, 512).Page;
+        await Assert.That(page.Allocate(1, 2, out int x, out int y)).IsTrue();
+        page.Blit([1, 2, 3, 4, 5, 6, 7, 8], 1, 2, x, y);
+        int version = page.Version;
+
+        // The old rows and the padding put this past 256 even though the image alone fits.
+        bool placed = page.Allocate(200, 253, out int left, out int top);
+        await Assert.That(placed).IsTrue();
+        await Assert.That((left, top)).IsEqualTo((0, 3));
+        await Assert.That(page.Size).IsEqualTo(512);
+        await Assert.That(page.Version).IsEqualTo(version + 1);
+        await Assert.That(page.Pixels[page.Size * 4]).IsEqualTo((byte)5);
+        await Assert.That(page.TryTakeDirty(out _, out _, out _, out _)).IsFalse();
+    }
+
+    [Test]
+    public async Task AtlasGrowthStopsAtTheMaximumEvenWhenItIsBetweenDoublings()
+    {
+        var page = new ImageCache(64, 300).Page;
+        await Assert.That(page.Allocate(299, 299, out _, out _)).IsTrue();
+        await Assert.That(page.Size).IsEqualTo(300);
+        await Assert.That(page.Allocate(1, 1, out _, out _)).IsFalse();
+    }
+
+    [Test]
     public async Task ADisposedImageIsLetGoThoughNothingAsksForItAgain()
     {
         var cache = new ImageCache();

@@ -86,7 +86,7 @@ internal sealed class AtlasPage
         {
             if (width + Pad > Size || height + Pad > Size)
             {
-                if (!Grow())
+                if (!Grow(width, height))
                 {
                     x = y = 0;
                     return false;
@@ -104,7 +104,7 @@ internal sealed class AtlasPage
 
             if (_shelfY + height + Pad > Size)
             {
-                if (!Grow())
+                if (!Grow(width, height))
                 {
                     x = y = 0;
                     return false;
@@ -121,17 +121,27 @@ internal sealed class AtlasPage
         }
     }
 
-    private bool Grow()
+    private bool Grow(int width, int height)
     {
         if (Size >= MaxSize)
         {
             return false;
         }
 
-        int size = Size * 2;
+        // Growth starts a fresh shelf below the old ones. Skip intermediate pages too small for it,
+        // even if the image alone would fit. At the limit the caller can clear and try again.
+        int rows = UsedHeight;
+        int required = Math.Max(width, rows + height) + Pad;
+        int size = Size;
+        do
+        {
+            size = Math.Min(size * 2, MaxSize);
+        }
+        while (size < required && size < MaxSize);
+
         int bytesPerPixel = BytesPerPixel;
         byte[] pixels = new byte[size * size * bytesPerPixel];
-        for (int row = 0; row < Size; row++)
+        for (int row = 0; row < rows; row++)
         {
             Buffer.BlockCopy(Pixels, row * Size * bytesPerPixel, pixels, row * size * bytesPerPixel,
                 Size * bytesPerPixel);
