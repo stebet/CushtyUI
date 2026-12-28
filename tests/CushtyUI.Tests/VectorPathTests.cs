@@ -166,6 +166,20 @@ public class VectorPathTests
     }
 
     [Test]
+    public async Task EvenOddFoldsFractionalCoverageAcrossSeveralTurns()
+    {
+        // Six overlapping strips end a quarter pixel into successive columns. Their winding drops from
+        // 5.25 to 0.25, alternating three-quarter coverage with one-quarter coverage.
+        const string Strips = "M0 0H.25V1H0Z M0 0H1.25V1H0Z M0 0H2.25V1H0Z "
+            + "M0 0H3.25V1H0Z M0 0H4.25V1H0Z M0 0H5.25V1H0Z";
+        var rasterizer = new PathRasterizer();
+        VectorPath path = VectorPath.Parse(Strips, 6, FillRule.EvenOdd);
+        await Assert.That(rasterizer.Rasterize(path, 1, out _, out _)).IsTrue();
+        byte[] expected = [191, 64, 191, 64, 191, 64];
+        await Assert.That(rasterizer.Coverage.AsSpan(0, 6).SequenceEqual(expected)).IsTrue();
+    }
+
+    [Test]
     public async Task CirclesRingsAndFillRulesCoverTheirArea()
     {
         // At 4 px per unit: a radius-40 px disc. Flattening keeps within 0.1 px, about 0.5% of the area.

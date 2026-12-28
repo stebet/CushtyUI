@@ -200,7 +200,9 @@ internal sealed class PathRasterizer
                 float cover = MathF.Abs(sum);
                 if (evenOdd)
                 {
-                    cover %= 2;
+                    // Subtract complete pairs of turns. Scaling by powers of two keeps the fraction exact
+                    // and avoids a floating-point remainder call for every pixel.
+                    cover -= 2 * MathF.Floor(cover * 0.5f);
                     if (cover > 1)
                     {
                         cover = 2 - cover;
