@@ -216,6 +216,32 @@ public class GlassTests
         await Assert.That(plan.PassAt(plan.PassCount - 1).End).IsEqualTo(2);
     }
 
+    [Test]
+    [Arguments(0, 1)] // the pane's blur writes the whole window
+    [Arguments(8, 2)] // it reads the whole window but writes only part of it
+    public async Task AChangingBackdropIsHashedOncePerDistinctRegion(int inset, int hashes)
+    {
+        const int Side = 101;
+        var scene = new Scene.Scene();
+        scene.AddQuad() = Rect(0, Side, QuadPrimitive.KindRect, 1);
+        int glass = scene.AddGlass(new GlassPrimitive { Lens = new Vector4(8, 0, 0, 0) });
+        QuadPrimitive pane = Rect(inset, Side - inset, QuadPrimitive.KindGlass, 1);
+        pane.Glass = glass;
+        scene.AddQuad() = pane;
+
+        var plan = new FramePlan();
+        var clear = new ColorF(0, 0, 0);
+        plan.Make(scene, clear, 1, 0, Side, Side, 0);
+        await Assert.That(plan.BackdropHashes).IsEqualTo(hashes);
+        scene.WritableQuads[0].Background.X = 0;
+        plan.Make(scene, clear, 1, 0, Side, Side, 0);
+        await Assert.That(plan.Blurs).IsEqualTo(1);
+        await Assert.That(plan.BackdropHashes).IsEqualTo(hashes);
+        plan.Make(scene, clear, 1, 0, Side, Side, 0);
+        await Assert.That(plan.Blurs).IsEqualTo(0);
+        await Assert.That(plan.BackdropHashes).IsEqualTo(1);
+    }
+
     private static QuadPrimitive Rect(float from, float to, float kind, float opacity) => new()
     {
         Bounds = new Vector4(from, from, to - from, to - from),

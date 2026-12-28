@@ -82,6 +82,9 @@ internal sealed class FramePlan
     /// swapchain's texture.</summary>
     public int Blurs { get; private set; }
 
+    /// <summary>Passes over the quads behind glass to check for changes this frame.</summary>
+    public int BackdropHashes { get; private set; }
+
     /// <summary>
     /// The first quad drawn: 0, or the glass that covers the window when its blur is reused, as nothing before it is
     /// seen or read then.
@@ -113,6 +116,7 @@ internal sealed class FramePlan
         _pixelWidth = pixelWidth;
         _pixelHeight = pixelHeight;
         Blurs = 0;
+        BackdropHashes = 0;
         SegmentCount = 0;
         ReadOnlySpan<QuadPrimitive> quads = scene.Quads;
         TakeGlasses(quads.Length > 0 ? scene.Glasses : default);
@@ -150,8 +154,11 @@ internal sealed class FramePlan
         }
 
         Regions window = WholeWindow(segment.Regions);
-        ulong content = BackdropHash(
-            scene.Quads, scene.Transforms, scene.LiquidShapes, segment, window, clear, atlasVersions);
+        // RegionsOf clips both rectangles to the window and reads at least what it writes. If it writes
+        // the whole window, both rectangles already match and the hash above covers the same quads.
+        ulong content = Holds(segment.Regions, window)
+            ? hash
+            : BackdropHash(scene.Quads, scene.Transforms, scene.LiquidShapes, segment, window, clear, atlasVersions);
         bool still = _layerValid[layer] && _layerContent[layer] == content;
         segment.Reused = still && Holds(_layerArea[layer], segment.Regions);
         if (!segment.Reused)
@@ -498,6 +505,7 @@ internal sealed class FramePlan
         ReadOnlySpan<LiquidShape> liquids, in Segment segment, in Regions regions,
         ColorF clear, ulong atlasVersions)
     {
+        BackdropHashes++;
         float x0 = ((regions.ReadX0 * 2) - _origin) / _scale;
         float y0 = ((regions.ReadY0 * 2) - _origin) / _scale;
         float x1 = ((regions.ReadX1 * 2) - _origin) / _scale;
