@@ -39,6 +39,9 @@ internal sealed class Scene
     /// <summary>Times the storage grew (each one allocates once; see <see cref="Capacity"/>).</summary>
     public int Growths { get; private set; }
 
+    /// <summary>Groups that needed a search for nested layers this frame.</summary>
+    internal int LayerSearches { get; private set; }
+
     public ReadOnlySpan<QuadPrimitive> Quads => _quads.AsSpan(0, QuadCount);
 
     // The quads added so far, to change after they're added (a shimmer's glyphs).
@@ -84,6 +87,7 @@ internal sealed class Scene
         _liquidCount = 0;
         _layerCount = 0;
         _openLayers = 0;
+        LayerSearches = 0;
         Surfaces?.Clear();
         HoleCount = 0;
         CurrentTransform = 0;
@@ -150,10 +154,18 @@ internal sealed class Scene
     public bool EndLayer(int start, float opacity)
     {
         _openLayers--;
-        if (QuadCount <= start)
+        if (QuadCount <= start || opacity == 1)
         {
             return false;
         }
+
+        // A lone quad can't overlap another part or contain a nested layer.
+        if (QuadCount == start + 1)
+        {
+            _quads[start].Opacity *= opacity;
+            return false;
+        }
+
         // Layers already ended inside this one draw as one part each, their composite quad. They are the last ones
         // recorded; those not inside another of them, in start order, are what this group skips over.
         int outer = OutermostSince(start);
@@ -201,6 +213,7 @@ internal sealed class Scene
     // Fills _outer with the layers starting at or after `start` that aren't inside another of them, in start order.
     private int OutermostSince(int start)
     {
+        LayerSearches++;
         int first = _layerCount;
         while (first > 0 && _layers[first - 1].Start >= start)
         {

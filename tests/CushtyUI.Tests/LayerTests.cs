@@ -171,6 +171,27 @@ public class LayerTests
     }
 
     [Test]
+    public async Task FadingOneQuadAndKeepingAGroupOpaqueNeedNoLayerSearch()
+    {
+        var scene = new CushtyUI.Scene.Scene();
+        int outer = scene.BeginLayer();
+        for (int i = 0; i < 100; i++)
+        {
+            int inner = scene.BeginLayer();
+            ref QuadPrimitive quad = ref scene.AddQuad();
+            quad.Bounds = quad.Clip = new Vector4(0, 0, 10, 10);
+            quad.Opacity = 0.5f;
+            scene.EndLayer(inner, 0.25f);
+        }
+
+        await Assert.That(scene.EndLayer(outer, 1)).IsFalse();
+        await Assert.That(scene.LayerSearches).IsEqualTo(0);
+        await Assert.That(scene.QuadCount).IsEqualTo(100);
+        await Assert.That(scene.Quads[0].Opacity).IsEqualTo(0.125f);
+        await Assert.That(scene.Quads[^1].Opacity).IsEqualTo(0.125f);
+    }
+
+    [Test]
     public async Task ANestedLayerKeepsItsOwnOpacityWhenTheGroupAroundItFlattens()
     {
         var scene = new CushtyUI.Scene.Scene();
