@@ -225,6 +225,59 @@ public class GlassTests
         Opacity = opacity,
     };
 
+    // White over the right half of a black window, seen through untinted glass. Compare the paired taps in
+    // the shader with a Gaussian evaluated at each texel, from the smallest sigma through the radius cap.
+    [Test]
+    public async Task TheBlurFollowsTheGaussianAcrossAnEdge()
+    {
+        SkipUndrawn.RequireDrawing();
+        const int Side = 256;
+        using FontLibrary fonts = Headless.BundledFonts();
+        using var host = new HeadlessHost(new SceneApp(_ => { }),
+            new HeadlessOptions { Width = Side, Height = Side, Fonts = fonts });
+        host.Settle();
+        IRenderer renderer = host.Renderer!;
+        var image = new RgbaImage(Side, Side);
+        (double, int)[] cases = [(0.75, 4), (2.25, 8), (8, 24), (16, 48), (32, 48)];
+        foreach ((double sigma, int radius) in cases)
+        {
+            var scene = new Scene.Scene();
+            QuadPrimitive white = Rect(0, Side, QuadPrimitive.KindRect, 1);
+            white.Bounds = new Vector4(Side / 2, 0, Side / 2, Side);
+            scene.AddQuad() = white;
+            QuadPrimitive pane = Rect(0, Side, QuadPrimitive.KindGlass, 1);
+            pane.Background = Vector4.Zero;
+            pane.Glass = scene.AddGlass(new GlassPrimitive
+            {
+                Lens = new Vector4((float)sigma * 2, 0, 0, 0),
+                Look = Vector4.UnitX,
+            });
+            scene.AddQuad() = pane;
+            renderer.BeginFrame();
+            renderer.EndFrame(scene, new ColorF(0, 0, 0), 1);
+            renderer.ReadPixels(image.Pixels);
+
+            double largest = 0;
+            for (int x = 0; x < Side; x++)
+            {
+                // The backdrop is half size. When enlarged the step spans the two texels either side of the edge.
+                double fromEdge = (x + 0.5 - Side / 2) / 2;
+                double sum = 0, total = 0;
+                for (int i = -radius; i <= radius; i++)
+                {
+                    double weight = Math.Exp(-0.5 * i * i / (sigma * sigma));
+                    sum += weight * Math.Clamp(fromEdge + i + 0.5, 0, 1);
+                    total += weight;
+                }
+
+                largest = Math.Max(largest, Math.Abs(image.Pixel(x, Side / 2)[0] - 255 * sum / total));
+            }
+
+            // Dither, half-float render targets and the hardware sampler's interpolation precision.
+            await Assert.That(largest).IsLessThan(2.0).Because($"sigma {sigma}");
+        }
+    }
+
     private static HeadlessHost OpenGrowing(FontLibrary fonts, GrowingGlassState state, out SceneApp app)
     {
         app = new SceneApp(ui =>

@@ -43,6 +43,16 @@ public partial class GlesShaderTests
         return Encoding.UTF8.GetString(source, 0, source.Length - 1);
     }
 
+    // The blur can sample 24 pairs on each side of every pixel. Only the first pair needs exponentials.
+    [Test]
+    public async Task TheBlurEvaluatesExponentialsOutsideItsLoop()
+    {
+        string fragment = Glsl("blur.frag");
+        int loop = fragment.IndexOf("for (", StringComparison.Ordinal);
+        await Assert.That(loop).IsGreaterThan(0);
+        await Assert.That(fragment[loop..]).DoesNotContain("exp(");
+    }
+
     [Test]
     public async Task EachShaderIsMadeFromTheHlslAsItIsNow()
     {

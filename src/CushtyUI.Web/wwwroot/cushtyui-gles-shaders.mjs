@@ -1225,7 +1225,7 @@ void main() {
 
 export const GLES_BLUR_VERT = `#version 300 es
 // Made by eng/gles-shaders.cs from blur.hlsl; run it again after a change there, rather than edit this.
-// sha256 f19992a64b2fcc3f535338427eb432e94ff7706766430bb0c58ee337b2c7d035
+// sha256 61ae1b2029202fdccc019415e3a72b87a9c8b89c2b5261f144ada25e240f165d
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -1278,7 +1278,7 @@ void main() {
 
 export const GLES_BLUR_FRAG = `#version 300 es
 // Made by eng/gles-shaders.cs from blur.hlsl; run it again after a change there, rather than edit this.
-// sha256 f19992a64b2fcc3f535338427eb432e94ff7706766430bb0c58ee337b2c7d035
+// sha256 61ae1b2029202fdccc019415e3a72b87a9c8b89c2b5261f144ada25e240f165d
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -1330,16 +1330,21 @@ vec4 fs_main(VsOut frag_in) {
     vec2 uv = frag_in.position.xy * p.inv_src;
     vec2 step_uv = p.dir * p.inv_src;
     float k = -0.5 / (p.sigma * p.sigma);
+    // Advance both weights by two texels at a time. For w(i) = exp(k*i*i), w(i+2)/w(i) = exp(4*k*(i+1)).
+    // The first pair of ratios is exp(8*k), exp(12*k) and each pair multiplies both ratios by exp(8*k).
+    vec2 weights = exp(vec2(k, 4.0 * k));
+    float ratio_step = weights.y * weights.y;
+    vec2 ratios = vec2(ratio_step, ratio_step * weights.y);
     vec4 sum = textureLod(src, min(uv, p.max_uv), 0.0);
     float total = 1.0;
     for (float i = 1.0; i <= p.radius; i += 2.0) {
-        float w0 = exp(i * i * k);
-        float w1 = exp((i + 1.0) * (i + 1.0) * k);
-        float w = w0 + w1;
-        float o = (i * w0 + (i + 1.0) * w1) / w;
+        float w = weights.x + weights.y;
+        float o = i + weights.y / w;
         sum += (textureLod(src, min(uv + step_uv * o, p.max_uv), 0.0)
             + textureLod(src, min(uv - step_uv * o, p.max_uv), 0.0)) * w;
         total += 2.0 * w;
+        weights *= ratios;
+        ratios *= ratio_step;
     }
 
     return sum / total;

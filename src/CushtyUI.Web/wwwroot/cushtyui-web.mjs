@@ -30,6 +30,10 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let uv = pos.xy * p.inv_src;
     let step_uv = p.dir * p.inv_src;
     let k = -0.5 / (p.sigma * p.sigma);
+    // The same two-texel Gaussian recurrence as blur.hlsl.
+    var weights = exp(vec2<f32>(k, 4.0 * k));
+    let ratio_step = weights.y * weights.y;
+    var ratios = vec2<f32>(ratio_step, ratio_step * weights.y);
     var sum = textureSampleLevel(src_tex, samp, min(uv, p.max_uv), 0.0);
     var total = 1.0;
     var i = 1.0;
@@ -37,13 +41,13 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         if (i > p.radius) {
             break;
         }
-        let w0 = exp(i * i * k);
-        let w1 = exp((i + 1.0) * (i + 1.0) * k);
-        let w = w0 + w1;
-        let o = (i * w0 + (i + 1.0) * w1) / w;
+        let w = weights.x + weights.y;
+        let o = i + weights.y / w;
         sum += (textureSampleLevel(src_tex, samp, min(uv + step_uv * o, p.max_uv), 0.0)
             + textureSampleLevel(src_tex, samp, min(uv - step_uv * o, p.max_uv), 0.0)) * w;
         total += 2.0 * w;
+        weights *= ratios;
+        ratios *= ratio_step;
         i += 2.0;
     }
     return sum / total;

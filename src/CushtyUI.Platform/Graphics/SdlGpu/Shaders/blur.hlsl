@@ -52,16 +52,21 @@ float4 fs_main(VsOut input) : SV_Target0 {
     float2 uv = input.position.xy * p.inv_src;
     float2 step_uv = p.dir * p.inv_src;
     float k = -0.5 / (p.sigma * p.sigma);
+    // Advance both weights by two texels at a time. For w(i) = exp(k*i*i), w(i+2)/w(i) = exp(4*k*(i+1)).
+    // The first pair of ratios is exp(8*k), exp(12*k) and each pair multiplies both ratios by exp(8*k).
+    float2 weights = exp(float2(k, 4.0 * k));
+    float ratio_step = weights.y * weights.y;
+    float2 ratios = float2(ratio_step, ratio_step * weights.y);
     float4 sum = src.SampleLevel(samp, min(uv, p.max_uv), 0.0);
     float total = 1.0;
     for (float i = 1.0; i <= p.radius; i += 2.0) {
-        float w0 = exp(i * i * k);
-        float w1 = exp((i + 1.0) * (i + 1.0) * k);
-        float w = w0 + w1;
-        float o = (i * w0 + (i + 1.0) * w1) / w;
+        float w = weights.x + weights.y;
+        float o = i + weights.y / w;
         sum += (src.SampleLevel(samp, min(uv + step_uv * o, p.max_uv), 0.0)
             + src.SampleLevel(samp, min(uv - step_uv * o, p.max_uv), 0.0)) * w;
         total += 2.0 * w;
+        weights *= ratios;
+        ratios *= ratio_step;
     }
 
     return sum / total;
