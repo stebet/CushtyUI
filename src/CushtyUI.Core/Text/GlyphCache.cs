@@ -396,7 +396,8 @@ internal sealed class GlyphCache(IGlyphRasterizer rasterizer, int initialSize = 
                 continue;
             }
 
-            RectF bounds = layer.Gradient is { InShapeBounds: true } ? layer.Path.Bounds : default;
+            CushtyUI.Imaging.IconGradient gradient = layer.Gradient.GetValueOrDefault();
+            RectF bounds = gradient.InShapeBounds ? layer.Path.Bounds : default;
 
             for (int row = 0; row < rasterizer.Height; row++)
             {
@@ -413,9 +414,14 @@ internal sealed class GlyphCache(IGlyphRasterizer rasterizer, int initialSize = 
                         continue;
                     }
 
-                    // The pixel's centre in the view box, where a gradient is measured.
-                    Vector2 at = (new Vector2(layerLeft + column + 0.5f, layerTop + row + 0.5f) / scale) + origin;
-                    ColorF color = LayerColor(layer, at, bounds);
+                    ColorF color = layer.Color;
+                    if (layer.Gradient.HasValue)
+                    {
+                        // The pixel's centre in the view box, where a gradient is measured.
+                        Vector2 centre = new(layerLeft + column + 0.5f, layerTop + row + 0.5f);
+                        color = GradientColor(gradient, (centre / scale) + origin, bounds);
+                    }
+
                     float alpha = color.A * coverage;
                     int offset = ((((layerTop - top) + row) * width) + (layerLeft - left) + column) * 4;
                     Span<byte> pixel = pixels.Slice(offset, 4);
@@ -460,15 +466,9 @@ internal sealed class GlyphCache(IGlyphRasterizer rasterizer, int initialSize = 
         }
     }
 
-    // A layer's colour at a point of the view box: its own, or its gradient's there, a gradient in bounding-box units
-    // measured in the layer's bounds stretched to a unit square, as SVG's is.
-    private static ColorF LayerColor(CushtyUI.Imaging.IconLayer layer, Vector2 at, RectF bounds)
+    // A gradient in bounding-box units is measured in the layer's bounds stretched to a unit square, as SVG's is.
+    private static ColorF GradientColor(in CushtyUI.Imaging.IconGradient gradient, Vector2 at, RectF bounds)
     {
-        if (layer.Gradient is not { } gradient)
-        {
-            return layer.Color;
-        }
-
         if (gradient.InShapeBounds)
         {
             Vector2 size = new(MathF.Max(bounds.Width, 1e-6f), MathF.Max(bounds.Height, 1e-6f));

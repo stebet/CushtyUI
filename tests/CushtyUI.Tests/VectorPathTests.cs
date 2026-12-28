@@ -3,6 +3,7 @@ using CushtyUI.Diagnostics;
 using CushtyUI.Hosting;
 using CushtyUI.Imaging;
 using CushtyUI.Motion;
+using CushtyUI.Text;
 
 namespace CushtyUI.Tests;
 
@@ -238,6 +239,23 @@ public class VectorPathTests
         await Assert.That(Probe(1, 22)).IsEqualTo("12,255,0").Because("the gradient near its start");
         await Assert.That(Probe(12, 22)).IsEqualTo("129,255,0").Because("halfway");
         await Assert.That(Probe(22.9f, 22)).IsEqualTo("243,255,0").Because("near its end");
+    }
+
+    [Test]
+    public async Task ClippedSolidLayersBlendWithThePixelsBelow()
+    {
+        VectorPath strip = VectorPath.Rect(0, 0, 3, 1);
+        VectorPath icon = VectorPath.Layered(
+            24,
+            new IconLayer(strip, new ColorF(0, 0, 1)),
+            new IconLayer(strip, new ColorF(1, 0, 0, 0.5f), Clip: VectorPath.Rect(0.5f, 0, 2, 1)));
+        var cache = new GlyphCache(new FakeRasterizer());
+        GlyphEntry entry = cache.GetPath(icon.Id, 1);
+        AtlasPage page = cache.Color!;
+        int offset = (entry.Y * page.Size + entry.X) * 4;
+        // The clip halves the translucent red layer's coverage at each end of the blue strip.
+        byte[] expected = [191, 0, 64, 255, 128, 0, 128, 255, 191, 0, 64, 255];
+        await Assert.That(page.Pixels.AsSpan(offset, expected.Length).SequenceEqual(expected)).IsTrue();
     }
 
     // A layer can take its colour from the theme, be cut to a clip, and have a gradient in its own bounds, as SVG's
