@@ -218,6 +218,15 @@ float corner_radius(Quad q, float2 p, float2 half_size, float s) {
 float4 image_sample(float4 src, float2 uv) {
     float2 lo = src.xy + float2(0.5, 0.5);
     float2 hi = max(lo, src.xy + src.zw - float2(0.5, 0.5));
+#ifdef D3D11
+    // The atlas is premultiplied. Clamp to the last texel centre, as the four loads below do even for
+    // a fractional crop. That centre can precede lo for a crop narrower than one texel.
+    float2 last_center = floor(hi - 0.5) + 0.5;
+    float2 p = min(max(uv, lo), last_center);
+    uint width, height;
+    image_atlas.GetDimensions(width, height);
+    return image_atlas.SampleLevel(image_atlas_sampler, p / float2(width, height), 0.0);
+#else
     float2 p = clamp(uv, lo, hi) - float2(0.5, 0.5);
     int2 i = int2(floor(p));
     float2 f = p - floor(p);
@@ -226,6 +235,7 @@ float4 image_sample(float4 src, float2 uv) {
     float4 top = lerp(image_atlas.Load(int3(i, 0)), image_atlas.Load(int3(j.x, i.y, 0)), f.x);
     float4 bottom = lerp(image_atlas.Load(int3(i.x, j.y, 0)), image_atlas.Load(int3(j, 0)), f.x);
     return lerp(top, bottom, f.y);
+#endif
 }
 
 // An image drawn larger than it is with its pixels shown, not smoothed: each is one colour to its edges, which blend

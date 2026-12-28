@@ -93,6 +93,39 @@ public class PictureTests
     }
 
     [Test]
+    public async Task ASmoothPictureStaysInsideItsFractionalCrop()
+    {
+        using FontLibrary fonts = Headless.BundledFonts();
+        using ImageSource squares = Squares();
+        using var green = ImageSource.FromPixels(1, 1, [0, 255, 0, 255]);
+        var app = new SceneApp(ui =>
+        {
+            ui.Root.Fill(new ColorF(1, 0, 0));
+            ui.Image(green, id: 1, label: "One texel").Absolute(0, 0).Size(96, 96);
+            ui.Image(squares, id: 2, label: "Across").Absolute(96, 0).Size(72, 96).Fit(ImageFit.Cover);
+            ui.Image(squares, id: 3, label: "Down").Absolute(0, 96).Size(96, 72).Fit(ImageFit.Cover);
+            ui.Image(squares, id: 4, label: "Narrow").Absolute(96, 96).Size(12, 96).Fit(ImageFit.Cover);
+        });
+        using HeadlessHost host = Open(app, fonts);
+        host.Settle();
+        RgbaImage shot = host.Capture();
+
+        // At the edge of a one-texel image, blending with even the atlas padding would show red through it.
+        await Assert.That((int)shot.Pixel(95, 95)[1]).IsEqualTo(255);
+
+        // Each three-texel crop runs from 0.5 to 3.5. Its first sample mixes texels 0 and 1 equally.
+        // The last may only use texel 2. Blending it with texel 3 would turn the white edge grey.
+        await Assert.That((int)shot.Pixel(96, 0)[1]).IsBetween(127, 128);
+        await Assert.That((int)shot.Pixel(0, 96)[1]).IsBetween(127, 128);
+        await Assert.That((int)shot.Pixel(167, 0)[1]).IsEqualTo(255);
+        await Assert.That((int)shot.Pixel(0, 167)[1]).IsEqualTo(255);
+
+        // A half-texel crop from 1.75 to 2.25 only uses column 1 (black at the top and white at the bottom).
+        await Assert.That((int)shot.Pixel(96, 96)[1]).IsEqualTo(0);
+        await Assert.That((int)shot.Pixel(107, 191)[1]).IsEqualTo(255);
+    }
+
+    [Test]
     public async Task ACroppedAndAScaledPictureStaySharp()
     {
         using FontLibrary fonts = Headless.BundledFonts();

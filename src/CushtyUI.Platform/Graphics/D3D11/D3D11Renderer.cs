@@ -454,7 +454,7 @@ internal sealed unsafe partial class D3D11Renderer : IRenderer
         const int Samplers = 5;
         nint* samplers = stackalloc nint[Samplers]
         {
-            _nearestSampler, _nearestSampler, _nearestSampler, _linearSampler, _nearestSampler,
+            _nearestSampler, _nearestSampler, _linearSampler, _linearSampler, _nearestSampler,
         };
         PixelSamplers(samplers, Samplers);
         Draw(4, (uint)(pass.End - pass.Start));
