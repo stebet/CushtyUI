@@ -1289,9 +1289,15 @@ internal sealed partial class Compositor
         RectF rect = frame.Rect;
         Vector4 clip = ToVector(frame.Clip);
         float reach = width + 1;
-        for (int i = 2; i < rects.Length; i++)
+        ReadOnlySpan<TextRect> points = rects[1..];
+        if (frame.World == 0 && (rect.X < frame.Clip.X || rect.Right > frame.Clip.Right))
         {
-            Vector4 fromPoint = rects[i - 1].Rect, toPoint = rects[i].Rect;
+            points = TrimPlot(points, rect, frame.Clip, reach + (1 / Scale), area > 0);
+        }
+
+        for (int i = 1; i < points.Length; i++)
+        {
+            Vector4 fromPoint = points[i - 1].Rect, toPoint = points[i].Rect;
             if (float.IsNaN(fromPoint.Y) || float.IsNaN(toPoint.Y))
             {
                 continue;
@@ -1322,6 +1328,41 @@ internal sealed partial class Compositor
             quad.Opacity = opacity;
             quad.Clip = clip;
             quad.Kind = QuadPrimitive.KindPlot;
+        }
+    }
+
+    // A horizontally scrolled plot usually hides a run of segments at either end. Trim those runs once
+    // so a full-width plot pays no per-segment cost. Keep the point either side of each crossing, including
+    // the round ends and the shader's extra device pixel. Transformed plots keep their shader clip.
+    private static ReadOnlySpan<TextRect> TrimPlot(
+        ReadOnlySpan<TextRect> points, RectF rect, RectF clip, float margin, bool filled)
+    {
+        float left = clip.X - margin, right = clip.Right + margin;
+        float top = clip.Y - margin, bottom = clip.Bottom + margin;
+        int first = 0, last = points.Length - 1;
+        while (first < last && Outside(points[first].Rect, points[first + 1].Rect))
+        {
+            first++;
+        }
+
+        while (last > first && Outside(points[last - 1].Rect, points[last].Rect))
+        {
+            last--;
+        }
+
+        return points[first..(last + 1)];
+
+        bool Outside(Vector4 start, Vector4 end)
+        {
+            float x = rect.X + (start.X * rect.Width), nextX = rect.X + (end.X * rect.Width);
+            if ((x < left && nextX < left) || (x > right && nextX > right))
+            {
+                return true;
+            }
+
+            float y = rect.Y + ((1 - start.Y) * rect.Height), nextY = rect.Y + ((1 - end.Y) * rect.Height);
+            return float.IsNaN(y) || float.IsNaN(nextY) || (y > bottom && nextY > bottom)
+                || (!filled && y < top && nextY < top);
         }
     }
 
