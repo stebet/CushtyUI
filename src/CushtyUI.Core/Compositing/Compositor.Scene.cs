@@ -1289,6 +1289,11 @@ internal sealed partial class Compositor
         RectF rect = frame.Rect;
         Vector4 clip = ToVector(frame.Clip);
         float reach = width + 1;
+        // The shader adds one device pixel outside the quad. Under a transform this fringe depends on
+        // the stretch along each axis, so leave those segments to the shader.
+        float fringe = 1 / Scale;
+        float left = frame.Clip.X - reach - fringe, right = frame.Clip.Right + reach + fringe;
+        float clipTop = frame.Clip.Y - fringe, clipBottom = frame.Clip.Bottom + fringe;
         for (int i = 2; i < rects.Length; i++)
         {
             Vector4 fromPoint = rects[i - 1].Rect, toPoint = rects[i].Rect;
@@ -1308,6 +1313,11 @@ internal sealed partial class Compositor
             if (area > 0)
             {
                 bottom = MathF.Max(bottom, rect.Bottom);
+            }
+
+            if (frame.World == 0 && (bx < left || ax > right || bottom < clipTop || top > clipBottom))
+            {
+                continue;
             }
 
             ref QuadPrimitive quad = ref scene.AddQuad();

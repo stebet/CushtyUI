@@ -1,4 +1,7 @@
+using System.Numerics;
+using CushtyUI.Compositing;
 using CushtyUI.Hosting;
+using CushtyUI.Scene;
 using CushtyUI.Text.FreeType;
 
 namespace CushtyUI.Tests;
@@ -33,6 +36,41 @@ public class PlotTests
                 Series[2] = NextValue;
             }
         }
+    }
+
+    [Test]
+    [Arguments(0f, 2)]
+    [Arguments(0.5f, 3)]
+    public async Task ClippedSegmentsKeepRoundEndsAndTheAreaBelowTheLine(float area, int expected)
+    {
+        var compositor = new Compositor();
+        var scene = new CushtyUI.Scene.Scene();
+        compositor.Apply(CompositorCommand.Viewport(400, 200, 1, 0));
+        compositor.Apply(CompositorCommand.Create(1, 0));
+        compositor.Apply(CompositorCommand.Set(1, VisualProperty.Bounds, new Vector4(0, 0, 100, 100), 0));
+        compositor.Apply(CompositorCommand.Create(2, 0));
+        compositor.Apply(CompositorCommand.Clip(2, 1, 0));
+        compositor.Apply(CompositorCommand.Set(2, VisualProperty.Bounds, new Vector4(0, 0, 400, 200), 0));
+        compositor.Apply(CompositorCommand.Set(2, VisualProperty.TextColor, Vector4.One, 0));
+        compositor.Apply(CompositorCommand.Rects(2, 8, 0));
+        compositor.Apply(CompositorCommand.Rect(2, CommandKind.PlotStyle, 4, area, 0, 0, 0));
+        // Right to left. 300 to 200 is outside, 200 to 100 still draws its end, 100 to 50 is inside.
+        Point(0.75f, 0.75f);
+        Point(0.5f, 0.75f);
+        Point(0.25f, 0.75f);
+        Point(0.125f, 0.75f);
+        Point(0.1f, float.NaN);
+        // Above the clip, with only the area below the line visible.
+        Point(0, 1.5f);
+        Point(0.125f, 1.5f);
+        compositor.Tick(0);
+        compositor.BuildScene(scene, 0);
+        await Assert.That(scene.QuadCount).IsEqualTo(expected);
+        await Assert.That(scene.Quads[0].Kind).IsEqualTo(QuadPrimitive.KindPlot);
+        await Assert.That(scene.Quads[0].CornerRadii).IsEqualTo(new Vector4(100, 50, 200, 50));
+
+        void Point(float x, float y) =>
+            compositor.Apply(CompositorCommand.Rect(2, CommandKind.PlotPoint, x, y, 0, 0, 0));
     }
 
     [Test]
