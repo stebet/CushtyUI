@@ -1,9 +1,11 @@
+using System.Numerics;
 using CushtyUI.Diagnostics;
 using CushtyUI.Graphics.D3D11;
 using CushtyUI.Graphics.Metal;
 using CushtyUI.Graphics.Vulkan;
 using CushtyUI.Hosting;
 using CushtyUI.Rendering;
+using CushtyUI.Scene;
 using CushtyUI.Text.FreeType;
 using VulkanGpu = CushtyUI.Graphics.Vulkan.Gpu;
 
@@ -39,6 +41,42 @@ public class OwnRendererTests
         {
             Ports.Oracle.RequireSdl();
         }
+    }
+
+    [Test]
+    public async Task ReusedCoveringGlassSkipsUploadingTheHiddenQuadsOnD3D11()
+    {
+        SkipWithout(RendererBackend.D3D11);
+        using var renderer = D3D11Renderer.CreateOffscreen(Size, Size);
+        var scene = new Scene.Scene();
+        var bounds = new Vector4(0, 0, Size, Size);
+        var box = new QuadPrimitive { Bounds = bounds, Clip = bounds, Opacity = 1, Background = Vector4.One };
+        const int Hidden = 100;
+        for (int i = 0; i < Hidden; i++)
+        {
+            scene.AddQuad() = box;
+        }
+
+        QuadPrimitive pane = box;
+        pane.Kind = QuadPrimitive.KindGlass;
+        pane.Glass = scene.AddGlass(new GlassPrimitive { Lens = new Vector4(8, 0, 0, 0) });
+        scene.AddQuad() = pane;
+        scene.AddQuad() = box;
+
+        var clear = new ColorF(0, 0, 0);
+        renderer.BeginFrame();
+        renderer.EndFrame(scene, clear, 1);
+        await Assert.That(renderer.LastQuadUploadBytes).IsEqualTo((Hidden + 2u) * QuadPrimitive.SizeInBytes);
+
+        // A changed quad after the pane must still land at its original index in the buffer.
+        scene.WritableQuads[^1].Background = new Vector4(1, 0, 0, 1);
+        renderer.BeginFrame();
+        renderer.EndFrame(scene, clear, 1);
+        var pixels = new byte[Size * Size * 4];
+        renderer.ReadPixels(pixels);
+        await Assert.That(pixels[0]).IsEqualTo((byte)255);
+        await Assert.That(pixels[1]).IsEqualTo((byte)0);
+        await Assert.That(renderer.LastQuadUploadBytes).IsEqualTo(2u * QuadPrimitive.SizeInBytes);
     }
 
     private static int OffscreenDevices(RendererBackend backend) => backend switch

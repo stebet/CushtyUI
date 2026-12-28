@@ -101,6 +101,7 @@ internal sealed unsafe partial class D3D11Renderer : IRenderer
     public SampleWindow? GpuTimes { get; set; }
     public long AtlasUploadBytes { get; private set; }
     public int QuadBufferGrowths { get; private set; }
+    internal uint LastQuadUploadBytes { get; private set; }
 
     public int FramesUnfinished
     {
@@ -370,7 +371,7 @@ internal sealed unsafe partial class D3D11Renderer : IRenderer
         _hasBlockImages = BlockTextures.Prepare(scene) > 0;
         bool useSceneTarget = PlanFrame(scene, clear, scale);
 
-        UploadBuffer(_quadBuffer, quads);
+        LastQuadUploadBytes = UploadBuffer(_quadBuffer, quads, _plan.FirstDrawn);
         UploadBuffer(_transformBuffer, transforms.Length > 1 ? transforms : default);
         UploadBuffer(_liquidBuffer, scene.LiquidShapes);
         UploadBuffer(_glassBuffer, _plan.Glasses);

@@ -112,17 +112,26 @@ internal sealed unsafe partial class D3D11Renderer
             Native.Table(context)[48])(context, resource, 0, &box, data, rowBytes, 0);
     }
 
-    private void UploadBuffer<T>(in StructuredBuffer buffer, ReadOnlySpan<T> items) where T : unmanaged
+    private uint UploadBuffer<T>(in StructuredBuffer buffer, ReadOnlySpan<T> items, int start = 0) where T : unmanaged
     {
-        if (items.IsEmpty)
+        ReadOnlySpan<T> drawn = items[start..];
+        if (drawn.IsEmpty)
         {
-            return;
+            return 0;
         }
 
-        fixed (T* data = items)
+        fixed (T* data = drawn)
         {
-            var box = new Native.Box { Right = (uint)(items.Length * sizeof(T)), Bottom = 1, Back = 1 };
+            // Buffer boxes use bytes. Leave each item at its scene index, even after skipping a hidden prefix.
+            var box = new Native.Box
+            {
+                Left = (uint)(start * sizeof(T)),
+                Right = (uint)(items.Length * sizeof(T)),
+                Bottom = 1,
+                Back = 1,
+            };
             Upload(buffer.Resource, box, data, 0);
+            return box.Right - box.Left;
         }
     }
 

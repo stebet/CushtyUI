@@ -231,7 +231,7 @@ internal sealed unsafe partial class D3D11Renderer
         _hasBlockImages = BlockTextures.Prepare(scene) > 0;
         bool useSceneTarget = PlanFrame(scene, clear, scale);
 
-        UploadBuffer(_quadBuffer, quads);
+        LastQuadUploadBytes = UploadBuffer(_quadBuffer, quads);
         UploadBuffer(_transformBuffer, transforms.Length > 1 ? transforms : default);
         UploadBuffer(_liquidBuffer, scene.LiquidShapes);
         UploadBuffer(_glassBuffer, _plan.Glasses);
