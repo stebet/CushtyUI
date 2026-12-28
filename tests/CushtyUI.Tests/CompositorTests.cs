@@ -21,6 +21,60 @@ public class CompositorTests
     }
 
     [Test]
+    public async Task RoundedLeavesNeedNoRoomForChildClipsUntilSomethingUsesThem()
+    {
+        var compositor = new Compositor();
+        var scene = new SceneT();
+        compositor.Apply(CompositorCommand.Viewport(800, 600, 1, 0));
+        for (int id = 1; id <= 32; id++)
+        {
+            compositor.Apply(CompositorCommand.Create(id, 0));
+            compositor.Apply(CompositorCommand.Set(id, VisualProperty.Bounds, new Vector4(0, 0, 80, 80), 0));
+            compositor.Apply(CompositorCommand.Set(id, VisualProperty.Fill, Vector4.One, 0));
+        }
+
+        compositor.BuildScene(scene, 0);
+        int growths = compositor.CapacityGrowths;
+        for (int id = 1; id <= 32; id++)
+        {
+            compositor.Apply(CompositorCommand.Set(id, VisualProperty.CornerRadius, new Vector4(id), 1));
+        }
+
+        compositor.BuildScene(scene, 1);
+        await Assert.That(compositor.CapacityGrowths).IsEqualTo(growths);
+
+        // A leaf can become a clip parent without changing its own shape.
+        compositor.Apply(CompositorCommand.Clip(32, 12, 2));
+        compositor.BuildScene(scene, 2);
+        await Assert.That(scene.Quads[^1].ClipRadii).IsEqualTo(new Vector4(12));
+
+        compositor.Apply(CompositorCommand.Clip(32, 3, 3));
+        compositor.BuildScene(scene, 3);
+        await Assert.That(scene.Quads[^1].ClipRadii).IsEqualTo(new Vector4(3));
+    }
+
+    [Test]
+    public async Task ACaretOrHighlightAloneStillUsesTheRoundedBoxAsItsClip()
+    {
+        Compositor compositor = WithBox(out SceneT scene);
+        compositor.Apply(CompositorCommand.Set(1, VisualProperty.CornerRadius, new Vector4(8), 0));
+        compositor.BuildScene(scene, 0);
+
+        compositor.Apply(CompositorCommand.Caret(1, 3, 2, 16, 1));
+        compositor.BuildScene(scene, 1);
+        await Assert.That(scene.QuadCount).IsEqualTo(2);
+        await Assert.That(scene.Quads[^1].Clip).IsEqualTo(new Vector4(0, 0, 100, 100));
+        await Assert.That(scene.Quads[^1].ClipRadii).IsEqualTo(new Vector4(8));
+
+        compositor.Apply(CompositorCommand.Caret(1, 0, 0, 0, 2));
+        compositor.Apply(CompositorCommand.Set(1, VisualProperty.CornerRadius, new Vector4(5), 2));
+        compositor.Apply(CompositorCommand.Decoration(1, CommandKind.Highlight, new RectF(0, 0, 60, 20), 2));
+        compositor.BuildScene(scene, 2);
+        await Assert.That(scene.QuadCount).IsEqualTo(2);
+        await Assert.That(scene.Quads[^1].ClipRadii).IsEqualTo(new Vector4(5));
+    }
+
+    [Test]
     public async Task RevealingARectTallerThanTheViewShowsItsStartAndStaysPut()
     {
         // A caret's rect (with its margin) taller than a 20 px scroller: the offset went to the rect's end, then
