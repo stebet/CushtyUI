@@ -7,6 +7,40 @@ namespace CushtyUI.Tests;
 
 public class FieldMarksTests
 {
+    [Test]
+    [Arguments(1f, -1003f)]
+    [Arguments(1.5f, -1003.8f)]
+    public async Task AClippedSquiggleKeepsItsSnappedStepsAndPhase(float scale, float x)
+    {
+        var compositor = new Compositor();
+        compositor.Apply(CompositorCommand.Viewport(20, 40, scale, 0));
+        compositor.Apply(CompositorCommand.Create(2, 0));
+        compositor.Apply(CompositorCommand.Set(2, VisualProperty.Bounds, new Vector4(0, 0, 20 / scale, 40), 0));
+        compositor.Apply(CompositorCommand.Create(1, 0));
+        compositor.Apply(CompositorCommand.Clip(1, 2, 0));
+        compositor.Apply(CompositorCommand.Set(1, VisualProperty.Bounds, new Vector4(0, 0, 40, 40), 0));
+        compositor.Apply(CompositorCommand.Rects(1, 2, 0));
+        compositor.Apply(CompositorCommand.Squiggle(1, x, 4, 2000, 0));
+        compositor.Apply(CompositorCommand.Squiggle(1, x, -20, 2000, 0));
+        var scene = new Scene.Scene();
+        compositor.BuildScene(scene, 0);
+
+        // Only the first line reaches the viewport. Keep one step at each edge for anti-aliasing.
+        int step = (int)MathF.Round(scale);
+        int visible = 20 / step;
+        await Assert.That(scene.QuadCount).IsEqualTo(visible + 2);
+        int start = (int)MathF.Round(-x * scale) / step;
+        int[] wave = [0, 1, 2, 1];
+        for (int i = 0; i < scene.QuadCount; i++)
+        {
+            int offset = i - 1;
+            int height = wave[(start + offset) & 3] * step;
+            Vector4 bounds = scene.Quads[i].Bounds;
+            await Assert.That(MathF.Round(bounds.X * scale)).IsEqualTo(offset * step);
+            await Assert.That(MathF.Round(bounds.Y * scale)).IsEqualTo((4 * scale) + height);
+        }
+    }
+
     // A colour as a squiggle carries it: 0xRRGGBB, each channel rounded half up.
     private static int Packed(ColorF color) => (Channel(color.R) << 16) | (Channel(color.G) << 8) | Channel(color.B);
 

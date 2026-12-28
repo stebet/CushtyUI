@@ -1380,9 +1380,35 @@ internal sealed partial class Compositor
             steps = 2;
         }
 
+        int first = 0;
+        if (scene.CurrentTransform == 0)
+        {
+            // The wave is three steps high. Keep the shader's one-pixel fringe around the clip.
+            // A transform changes how far that fringe reaches in local pixels, so keep those marks intact.
+            const float Fringe = 1;
+            if (y0 + (3 * step) + Fringe <= clip.Y * scale || y0 - Fringe >= (clip.Y + clip.W) * scale)
+            {
+                return;
+            }
+
+            // Start at the original step number so clipping never restarts the wave.
+            float left = ((clip.X * scale) - x0 - Fringe) / step;
+            float right = (((clip.X + clip.Z) * scale) - x0 + Fringe) / step;
+            if (left >= steps || right <= 0)
+            {
+                return;
+            }
+
+            first = (int)MathF.Max(0, left);
+            if (right < steps)
+            {
+                steps = (int)MathF.Ceiling(right);
+            }
+        }
+
         float inverseScale = 1 / scale;
         ReadOnlySpan<int> wave = [0, 1, 2, 1];
-        for (int i = 0; i < steps; i++)
+        for (int i = first; i < steps; i++)
         {
             ref QuadPrimitive quad = ref scene.AddQuad();
             quad.Bounds = new Vector4(
