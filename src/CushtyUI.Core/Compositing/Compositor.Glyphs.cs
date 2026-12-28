@@ -54,10 +54,10 @@ internal sealed partial class Compositor
         int to = -1)
     {
         int start = scene.QuadCount;
-        int emitted = EmitGlyphRun(scene, ref visual, ref frame, opacity, scale, time, from, to);
         bool shimmers = visual.Xf != 0
             && _xforms[visual.Xf].Loop == LoopKind.Shimmer
             && _xforms[visual.Xf].LoopPeriod > 0;
+        int emitted = EmitGlyphRun(scene, ref visual, ref frame, opacity, scale, time, from, to, shimmers);
         if (shimmers)
         {
             Shimmer(scene.WritableQuads[start..], visual.FontSize, _xforms[visual.Xf], time);
@@ -126,7 +126,8 @@ internal sealed partial class Compositor
         float scale,
         double time,
         int from,
-        int to)
+        int to,
+        bool shimmers)
     {
         Reading tracks = _tracks.Read(visual.TrackSlot);
         Vector4 color = Straight(tracks, TextRed, time);
@@ -172,9 +173,14 @@ internal sealed partial class Compositor
             (glide, gliding) = (glide + carried, true);
         }
 
-        RectF clipRect = textClip;
-        int first = FirstInClip(run, frame.Rect.Y, clipRect.Y - (visual.FontSize * 2));
-        float last = clipRect.Y + clipRect.Height + (visual.FontSize * 2) - frame.Rect.Y;
+        // Skip the extra bounds checks for short labels. Shimmer measures the full line.
+        const int CullFrom = 64;
+        bool cull = run.Length >= CullFrom && !shimmers;
+        // Keep the shader's one-pixel fringe and a pixel for rounding.
+        float clipLeft = textClip.X - (2 * inverseScale);
+        float clipRight = textClip.Right + (2 * inverseScale);
+        int first = FirstInClip(run, frame.Rect.Y, textClip.Y - (visual.FontSize * 2));
+        float last = textClip.Bottom + (visual.FontSize * 2) - frame.Rect.Y;
         foreach (ref readonly GlyphRef glyph in run[first..])
         {
             // Lines go down the run: past the clip's foot, the rest is out of sight too.
@@ -196,13 +202,15 @@ internal sealed partial class Compositor
             }
 
             Vector4 box = GlyphBox(entry);
+            float left = (snappedX + glide.X + box.X) * inverseScale;
+            float width = box.Z * inverseScale;
+            if (cull && (left > clipRight || left + width < clipLeft))
+            {
+                continue;
+            }
 
             ref QuadPrimitive quad = ref scene.AddQuad();
-            quad.Bounds = new Vector4(
-                (snappedX + glide.X + box.X) * inverseScale,
-                (baseline + glide.Y - box.Y) * inverseScale,
-                box.Z * inverseScale,
-                box.W * inverseScale);
+            quad.Bounds = new Vector4(left, (baseline + glide.Y - box.Y) * inverseScale, width, box.W * inverseScale);
             quad.CornerRadii = new Vector4(entry.X, entry.Y, entry.Width, entry.Height);
             quad.Background = InkOf(glyph, color);
             quad.Opacity = opacity;

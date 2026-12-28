@@ -170,6 +170,33 @@ public class CompositorTests
     }
 
     [Test]
+    public async Task HorizontalClippingKeepsBothPartialGlyphsAndTheFullShimmerRun()
+    {
+        const int Count = 4096;
+        var compositor = new Compositor(new GlyphCache(new FakeRasterizer()));
+        var scene = new SceneT();
+        compositor.Apply(CompositorCommand.Viewport(150, 75, 1.5f, 0));
+        compositor.Apply(CompositorCommand.Create(1, 0));
+        compositor.Apply(CompositorCommand.Set(1, VisualProperty.Bounds, new Vector4(0, 0, 100, 30), 0));
+        compositor.Apply(CompositorCommand.Set(1, VisualProperty.TextColor, Vector4.One, 0));
+        compositor.Apply(CompositorCommand.Text(1, Count, 0, 20, 0, clip: true));
+        for (int i = 0; i < Count; i++)
+        {
+            // An 8 px glyph every 10 px. The first visible one begins at -4, the last at 96.
+            compositor.Apply(CompositorCommand.Glyph(1, 'a', (i * 10) - 104, 20, 0));
+        }
+
+        compositor.BuildScene(scene, 0);
+        await Assert.That(compositor.LastGlyphCount).IsEqualTo(11);
+        await Assert.That(scene.Quads[0].Bounds.X).IsEqualTo(-4f);
+        await Assert.That(scene.Quads[^1].Bounds.X).IsEqualTo(96f);
+
+        compositor.Apply(CompositorCommand.Loop(1, LoopKind.Shimmer, 2, 0));
+        compositor.BuildScene(scene, 1);
+        await Assert.That(compositor.LastGlyphCount).IsEqualTo(Count);
+    }
+
+    [Test]
     public async Task TextReplacedNextToRemovedVisualsKeepsItsGlyphBufferSize()
     {
         // Ten visuals of text, one replaced by a new one at a time: the buffer fills, and packing it while a removed
